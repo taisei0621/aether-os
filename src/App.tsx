@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { 
-  Activity, Zap, Shield, Brain, // Added Brain back
+  Activity, Zap, Shield, Brain,
   CheckCircle2, BarChart3, 
   Target, User, Book, Plus, Trash2,
   RefreshCw, Eye, Clock, Hash, X, Play, Pause, StopCircle, Calendar
@@ -279,7 +279,9 @@ class AudioEngine {
 
 const audio = new AudioEngine();
 
-// ステップ1でコピーした自分の設定情報を貼る
+// --- Firebase Config & Setup ---
+
+// ★ここにFirebaseからコピーした設定を貼り付けます★
 const firebaseConfig = {
   apiKey: "AIzaSyBjEshssp5e6MhYe7SCTLP7ANiy2fC_JO8",
   authDomain: "aether-os-bfe4d.firebaseapp.com",
@@ -292,12 +294,13 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-// appId 変数は削除し、コード内の appId を使っている箇所（doc(...)の中など）を
-// 直接 'my-app' などの固定文字列にするか、firebaseConfig.projectId を使うように修正します。
+
+// ★appId も固定の文字列にします（好きな名前でOK）★
+const appId = 'aether-os-v1';
 
 // --- Types ---
-type Tab = 'dashboard' | 'habits' | 'profile' | 'manual'; // Removed 'focus'
-type HabitType = 'time'; // Enforced to 'time' only
+type Tab = 'dashboard' | 'habits' | 'profile' | 'manual';
+type HabitType = 'time';
 
 interface LogEntry {
   id: string;
@@ -316,10 +319,10 @@ interface UserData {
   totalFocusTime: number; // minutes
   accessibilityMode: boolean;
   habits: Record<string, Habit>;
-  lastLogin: any; // Timestamp
+  lastLogin: any;
   dailyScore: number;
   scoreHistory: number[];
-  todayLogs: LogEntry[]; // New: For timeline
+  todayLogs: LogEntry[];
 }
 
 interface Habit {
@@ -365,7 +368,6 @@ export default function AetherOS() {
     const unsub = onSnapshot(userDocRef, (snapshot) => {
       if (snapshot.exists()) {
         const data = snapshot.data();
-        // Migrate data structure if needed
         const habits = data.habits || {};
         Object.keys(habits).forEach(key => {
             // Force type to 'time'
@@ -374,11 +376,9 @@ export default function AetherOS() {
                 habits[key].dailyValue = habits[key].dailyCount || (habits[key].completedToday ? 1 : 0);
             }
         });
-        // Init categoryXp if missing
         if (!data.categoryXp) {
             data.categoryXp = { '学習': 0, '健康': 0, '創造': 0, 'その他': 0 };
         }
-        // Init logs if missing
         const todayLogs = data.todayLogs || [];
 
         setUserData({ ...data, habits, todayLogs } as UserData);
@@ -430,7 +430,6 @@ export default function AetherOS() {
   const toggleAccessMode = async () => {
     if (!user || !userData) return;
     const newMode = !userData.accessibilityMode;
-    // Apply immediately for responsiveness
     setUserData({...userData, accessibilityMode: newMode});
     
     await updateDoc(doc(db, 'artifacts', appId, 'users', user.uid, 'data', 'profile'), {
@@ -438,7 +437,6 @@ export default function AetherOS() {
     });
   };
 
-  // If not booted, show intro screen
   if (!isBooted) {
     return (
       <div className="w-full h-screen bg-black text-cyan-400 flex flex-col items-center justify-center font-mono relative overflow-hidden">
@@ -468,7 +466,6 @@ export default function AetherOS() {
     <div className={`w-full h-screen flex flex-col relative ${isAccessMode ? 'access-mode' : ''}`}>
       <style>{styles}</style>
       
-      {/* Dynamic Background */}
       <div className="liquid-bg">
         <div className="orb orb-1"></div>
         <div className="orb orb-2"></div>
@@ -476,7 +473,6 @@ export default function AetherOS() {
         <div className="absolute inset-0 bg-black/40"></div>
       </div>
 
-      {/* Particles Container */}
       {particles.map(p => (
         <div 
           key={p.id}
@@ -490,7 +486,6 @@ export default function AetherOS() {
         />
       ))}
 
-      {/* Header */}
       <header className="h-16 border-b border-white/10 flex items-center justify-between px-6 bg-black/20 backdrop-blur-md z-20">
         <div className="flex items-center space-x-2">
           <Activity className="w-5 h-5 text-[var(--primary)]" />
@@ -515,9 +510,7 @@ export default function AetherOS() {
         </div>
       </header>
 
-      {/* Main Content Area */}
       <main className="flex-1 overflow-hidden flex relative z-10">
-        {/* Sidebar Navigation */}
         <nav className="w-20 border-r border-white/10 flex flex-col items-center py-8 space-y-8 bg-black/20 backdrop-blur-md">
           <NavIcon icon={<BarChart3 />} label="ホーム" active={activeTab === 'dashboard'} onClick={() => setActiveTab('dashboard')} />
           <NavIcon icon={<CheckCircle2 />} label="習慣" active={activeTab === 'habits'} onClick={() => setActiveTab('habits')} />
@@ -525,7 +518,6 @@ export default function AetherOS() {
           <NavIcon icon={<Book />} label="説明書" active={activeTab === 'manual'} onClick={() => setActiveTab('manual')} />
         </nav>
 
-        {/* Viewport */}
         <div className="flex-1 p-8 overflow-y-auto">
           {activeTab === 'dashboard' && <DashboardView user={user} userData={userData} audio={audio} appId={appId} />}
           {activeTab === 'habits' && <HabitsView user={user} userData={userData} spawnParticles={spawnParticles} audio={audio} appId={appId} />}
@@ -536,8 +528,6 @@ export default function AetherOS() {
     </div>
   );
 }
-
-// --- Sub-Components ---
 
 const NavIcon = ({ icon, label, active, onClick }: any) => (
   <button 
@@ -552,18 +542,32 @@ const NavIcon = ({ icon, label, active, onClick }: any) => (
 );
 
 const DailyTimeline = ({ logs }: { logs: LogEntry[] }) => {
-  // Simple check for today's logs only
+  // Safe helper to convert any timestamp format to Date
+  const getLogDate = (ts: any): Date => {
+    if (!ts) return new Date();
+    // Check if it has toDate method (Firebase Timestamp)
+    if (typeof ts.toDate === 'function') {
+      return ts.toDate();
+    }
+    // Check if it is already a Date object
+    if (ts instanceof Date) {
+      return ts;
+    }
+    // Try standard constructor (string/number)
+    return new Date(ts);
+  };
+
   const todayLogs = logs.filter(log => {
-    if (!log.timestamp) return false;
-    // Assuming timestamp is Firestore Timestamp
-    const logDate = log.timestamp.toDate ? log.timestamp.toDate() : new Date(log.timestamp);
+    const logDate = getLogDate(log.timestamp as any);
+    if (isNaN(logDate.getTime())) return false;
+
     const today = new Date();
     return logDate.getDate() === today.getDate() && 
            logDate.getMonth() === today.getMonth() &&
            logDate.getFullYear() === today.getFullYear();
   }).sort((a, b) => {
-      const dateA = a.timestamp.toDate ? a.timestamp.toDate() : new Date(a.timestamp);
-      const dateB = b.timestamp.toDate ? b.timestamp.toDate() : new Date(b.timestamp);
+      const dateA = getLogDate(a.timestamp as any);
+      const dateB = getLogDate(b.timestamp as any);
       return dateA.getTime() - dateB.getTime();
   });
 
@@ -581,15 +585,13 @@ const DailyTimeline = ({ logs }: { logs: LogEntry[] }) => {
       ) : (
         <div className="relative pl-6 border-l border-white/10 space-y-8">
           {todayLogs.map((log, i) => {
-            const date = log.timestamp.toDate ? log.timestamp.toDate() : new Date(log.timestamp);
+            const date = getLogDate(log.timestamp as any);
             const timeString = date.toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'});
             
             return (
               <div key={i} className="relative group">
-                {/* Node */}
                 <div className="absolute -left-[29px] top-1 w-3 h-3 rounded-full bg-[var(--primary)] shadow-[0_0_10px_var(--primary)] group-hover:scale-150 transition-transform"></div>
                 
-                {/* Content */}
                 <div className="bg-white/5 p-4 rounded-lg hover:bg-white/10 transition-colors border border-white/5">
                   <div className="flex justify-between items-start mb-1">
                     <span className="font-mono text-[var(--primary)] text-sm">{timeString}</span>
@@ -614,26 +616,23 @@ const DashboardView = ({ user, userData, audio, appId }: any) => {
   const [analyzing, setAnalyzing] = useState(false);
   const [scoreGrade, setScoreGrade] = useState<string | null>(null);
 
-  // Objective Evaluation Logic (Stricter)
   const calculateDailyScore = async () => {
     if (!user || !userData) return;
     setAnalyzing(true);
     audio.playUI('click');
 
-    // Simulate AI processing
     await new Promise(r => setTimeout(r, 2000));
 
     let score = 0;
     
-    // Logic: Time habits: 1min=1pt
-    Object.values(userData.habits).forEach((h: Habit) => {
+    // Explicit casting to Habit[] to fix type error
+    (Object.values(userData.habits) as Habit[]).forEach((h) => {
         const val = h.dailyValue || 0;
         score += val; 
     });
 
     const rawScore = score;
     
-    // Stricter Grading
     let grade = 'C';
     if (rawScore >= 250) grade = 'S';
     else if (rawScore >= 180) grade = 'A';
@@ -642,11 +641,9 @@ const DashboardView = ({ user, userData, audio, appId }: any) => {
     setScoreGrade(grade);
     audio.playUI('success');
 
-    // Safe history array creation
     const currentHistory = Array.isArray(userData.scoreHistory) ? userData.scoreHistory : [];
     const newHistory = [...currentHistory, Math.floor(rawScore)];
 
-    // Save to Firestore
     const userDocRef = doc(db, 'artifacts', appId, 'users', user.uid, 'data', 'profile');
     
     try {
@@ -663,7 +660,6 @@ const DashboardView = ({ user, userData, audio, appId }: any) => {
 
   return (
     <div className="grid grid-cols-12 gap-6 h-full max-w-6xl mx-auto pb-20">
-      {/* Main Status Orb */}
       <div className="col-span-12 lg:col-span-8 flex flex-col space-y-6">
         <div className="hud-panel rounded-3xl p-8 relative flex flex-col justify-between neon-border min-h-[400px]">
           <div className="absolute top-4 right-4 flex items-center space-x-2 text-xs text-gray-400">
@@ -682,7 +678,6 @@ const DashboardView = ({ user, userData, audio, appId }: any) => {
               <div className="text-sm text-gray-400 uppercase tracking-widest">継続日数</div>
             </div>
             
-            {/* Central Visualization */}
             <div className="relative w-48 h-48 flex items-center justify-center">
               <div className="absolute inset-0 border-4 border-white/5 rounded-full"></div>
               <div className="absolute inset-0 border-4 border-[var(--primary)] rounded-full border-t-transparent animate-spin"></div>
@@ -701,7 +696,6 @@ const DashboardView = ({ user, userData, audio, appId }: any) => {
           </div>
         </div>
 
-        {/* Action Button Area */}
         <button 
           disabled={analyzing}
           onClick={calculateDailyScore}
@@ -720,11 +714,9 @@ const DashboardView = ({ user, userData, audio, appId }: any) => {
           )}
         </button>
 
-        {/* Timeline Component Added Here */}
         <DailyTimeline logs={userData?.todayLogs || []} />
       </div>
 
-      {/* Side Stats */}
       <div className="col-span-12 lg:col-span-4 space-y-6">
         <div className="hud-panel rounded-3xl p-6 h-full min-h-[300px] flex flex-col items-center justify-center text-center">
            {scoreGrade ? (
@@ -754,7 +746,6 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
   const [newHabitName, setNewHabitName] = useState('');
   const [newHabitCategory, setNewHabitCategory] = useState('学習');
   
-  // Timer Modal State
   const [timerModalOpen, setTimerModalOpen] = useState(false);
   const [targetHabitId, setTargetHabitId] = useState<string | null>(null);
   const [targetHabitName, setTargetHabitName] = useState('');
@@ -762,19 +753,16 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
   const [isTimerRunning, setIsTimerRunning] = useState(false);
   const timerIntervalRef = useRef<any>(null);
 
-  // Manual Input State
   const [inputModalOpen, setInputModalOpen] = useState(false);
   const [inputTimeValue, setInputTimeValue] = useState('30');
 
   useEffect(() => {
     if (isTimerRunning) {
-      // Start noise when timer runs
       audio.toggleFocusNoise(true);
       timerIntervalRef.current = setInterval(() => {
         setTimerSeconds(prev => prev + 1);
       }, 1000);
     } else {
-      // Stop noise when timer pauses or stops
       audio.toggleFocusNoise(false);
       clearInterval(timerIntervalRef.current);
     }
@@ -783,18 +771,16 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
     };
   }, [isTimerRunning]);
 
-  // Clean up noise when modal closes unexpectedly
   useEffect(() => {
       if (!timerModalOpen) {
           audio.toggleFocusNoise(false);
       }
   }, [timerModalOpen]);
 
-  const initiateHabit = (habitId: string, e: any) => {
+  // Removed unused argument 'e'
+  const initiateHabit = (habitId: string) => {
      if (!userData) return;
      const habit = userData.habits[habitId];
-
-     // Always open choice: Timer or Manual Input
      setTargetHabitId(habitId);
      setTargetHabitName(habit.name);
   };
@@ -803,14 +789,12 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
     if (!user || !userData) return;
     const habit = userData.habits[habitId];
 
-    // Visual & Audio Feedback
     audio.playUI('success');
     if (e) {
         const rect = e.target.getBoundingClientRect();
         spawnParticles(rect.left + rect.width / 2, rect.top + rect.height / 2);
     }
 
-    // Update Firestore
     const userDocRef = doc(db, 'artifacts', appId, 'users', user.uid, 'data', 'profile');
     
     const currentValue = habit.dailyValue || 0;
@@ -826,11 +810,9 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
       }
     };
 
-    // Calculate XP
-    const xpGain = Math.floor(addedValue / 1); // 1min = 1xp
+    const xpGain = Math.floor(addedValue / 1);
     let newXp = userData.xp + xpGain;
     
-    // Category XP
     const currentCategoryXp = userData.categoryXp || {};
     const category = habit.category || 'その他';
     const newCategoryXp = {
@@ -847,7 +829,6 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
       newXpToNext = Math.floor(newXpToNext * 1.2);
     }
 
-    // Add Log for Timeline
     const newLog: LogEntry = {
         id: `log_${Date.now()}`,
         habitName: habit.name,
@@ -857,7 +838,6 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
     };
     const newLogs = [...(userData.todayLogs || []), newLog];
 
-    // Update totalFocusTime as well to reflect total activity
     await updateDoc(userDocRef, {
       habits: newHabits,
       xp: newXp,
@@ -873,7 +853,6 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
       setTimerSeconds(0);
       setIsTimerRunning(false);
       setTimerModalOpen(true);
-      // targetHabitId already set
   };
 
   const openManualInput = () => {
@@ -929,7 +908,7 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
         id: newId,
         name: newHabitName,
         category: newHabitCategory,
-        type: 'time', // Enforced time
+        type: 'time',
         dailyValue: 0,
         streak: 0,
         xpValue: 20
@@ -948,7 +927,6 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
   return (
     <div className="max-w-4xl mx-auto space-y-8 pb-20 relative">
       
-      {/* Choice Modal (Timer or Manual) - Simple Overlay when ID selected but no specific modal open yet */}
       {targetHabitId && !timerModalOpen && !inputModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
              <div className="hud-panel p-8 rounded-2xl border border-[var(--primary)] w-full max-w-sm animate-in zoom-in-95 flex flex-col items-center">
@@ -974,7 +952,6 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
           </div>
       )}
 
-      {/* Timer Modal */}
       {timerModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
               <div className="hud-panel p-8 rounded-2xl border border-[var(--primary)] w-full max-w-md animate-in zoom-in-95 flex flex-col items-center">
@@ -1022,7 +999,6 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
           </div>
       )}
 
-      {/* Manual Input Modal */}
       {inputModalOpen && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-sm">
               <div className="hud-panel p-8 rounded-2xl border border-[var(--primary)] w-full max-w-md animate-in zoom-in-95">
@@ -1115,7 +1091,7 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
         {userData && Object.values(userData.habits).map((habit: any) => (
           <div 
             key={habit.id}
-            onClick={(e) => initiateHabit(habit.id, e)}
+            onClick={() => initiateHabit(habit.id)}
             className={`
               relative p-6 rounded-2xl border transition-all duration-100 cursor-pointer overflow-hidden group select-none active:scale-[0.98]
               ${habit.dailyValue > 0
