@@ -9,8 +9,7 @@ import { initializeApp } from 'firebase/app';
 import { 
   getAuth, 
   signInAnonymously, 
-  onAuthStateChanged,
-  signInWithCustomToken
+  onAuthStateChanged
 } from 'firebase/auth';
 import { 
   getFirestore, 
@@ -281,7 +280,6 @@ const audio = new AudioEngine();
 
 // --- Firebase Config & Setup ---
 
-// ★ここにFirebaseからコピーした設定を貼り付けます★
 const firebaseConfig = {
   apiKey: "AIzaSyBjEshssp5e6MhYe7SCTLP7ANiy2fC_JO8",
   authDomain: "aether-os-bfe4d.firebaseapp.com",
@@ -294,9 +292,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-
-// ★appId も固定の文字列にします（好きな名前でOK）★
-const appId = 'aether-os-v1';
+const appId = 'aether-os-v1'; // Fixed App ID
 
 // --- Types ---
 type Tab = 'dashboard' | 'habits' | 'profile' | 'manual';
@@ -319,7 +315,7 @@ interface UserData {
   totalFocusTime: number; // minutes
   accessibilityMode: boolean;
   habits: Record<string, Habit>;
-  lastLogin: any;
+  lastLogin: any; // Timestamp
   dailyScore: number;
   scoreHistory: number[];
   todayLogs: LogEntry[];
@@ -347,11 +343,8 @@ export default function AetherOS() {
   // Auth & Data Init
   useEffect(() => {
     const initAuth = async () => {
-      if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
-        await signInWithCustomToken(auth, __initial_auth_token);
-      } else {
-        await signInAnonymously(auth);
-      }
+      // Always sign in anonymously for this app
+      await signInAnonymously(auth);
     };
     initAuth();
     const unsubscribe = onAuthStateChanged(auth, (u) => setUser(u));
@@ -413,7 +406,7 @@ export default function AetherOS() {
   }, [user]);
 
   // Handle Particle Animation
-  const spawnParticles = (x: number, y: number, color: string) => {
+  const spawnParticles = (x: number, y: number) => {
     const newParticles = Array.from({ length: 8 }).map((_, i) => ({
       id: Date.now() + i,
       x,
@@ -792,6 +785,7 @@ const HabitsView = ({ user, userData, spawnParticles, audio, appId }: any) => {
     audio.playUI('success');
     if (e) {
         const rect = e.target.getBoundingClientRect();
+        // 修正: 2つの引数で呼び出し
         spawnParticles(rect.left + rect.width / 2, rect.top + rect.height / 2);
     }
 
